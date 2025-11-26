@@ -1,0 +1,276 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>NeoPixel - Administrador Cyber Café</title>
+    <style>
+        /* CSS para el Estilo NEOPIXEL (Neón) */
+        body {
+            /* --- FONDO CYBERPUNK --- */
+            background-color: #0d1117; 
+            background-image: url('https://tse3.mm.bing.net/th/id/OIP.x_wh7YQnMaIWcDb1Ectd_AHaEK?rs=1&pid=ImgDetMain&o=7&rm=3');
+            background-size: cover; 
+            background-position: center; 
+            background-attachment: fixed; 
+            /* ----------------------------- */
+            color: #00ffff; 
+            font-family: 'Consolas', 'Courier New', monospace;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            padding: 20px;
+        }
+
+        h1 {
+            color: #ff00ff; 
+            text-shadow: 0 0 10px #ff00ff, 0 0 20px #ff00ff;
+            margin-bottom: 30px;
+            font-size: clamp(1.5em, 5vw, 2.5em); 
+        }
+
+        .container {
+            /* Fondo transparente para asegurar legibilidad */
+            background-color: rgba(13, 17, 23, 0.85); 
+            padding: 30px 20px; 
+            border-radius: 15px; 
+            box-shadow: 0 0 25px rgba(0, 255, 255, 0.4); 
+            display: grid;
+            /* Por defecto, responsive para móviles */
+            grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); 
+            gap: 20px;
+            max-width: 1200px;
+            width: 90%;
+            margin-bottom: 30px;
+        }
+        
+        /* --- CAMBIO DE LAYOUT AQUÍ: 5 columnas para pantallas grandes --- */
+        @media (min-width: 1024px) {
+            .container {
+                grid-template-columns: repeat(5, 1fr); /* 5 equipos arriba, 5 abajo */
+                max-width: 1200px;
+            }
+        }
+        /* ---------------------------------------------------------------- */
+
+        .equipo {
+            background-color: #161b22; 
+            padding: 15px;
+            border: 2px solid #00ffff;
+            border-radius: 10px; 
+            box-shadow: 0 0 5px #00ffff;
+            text-align: center;
+            transition: all 0.3s;
+        }
+
+        .equipo.ocupado {
+            border-color: #ff0000; 
+            box-shadow: 0 0 10px #ff0000;
+        }
+
+        .equipo h3 {
+            margin-top: 0;
+            color: #39ff14; 
+            text-shadow: 0 0 5px #39ff14;
+            font-size: 1.5em;
+        }
+
+        .status {
+            font-size: 0.9em;
+            margin: 5px 0;
+        }
+
+        .status.libre {
+            color: #39ff14;
+        }
+
+        .status.activo {
+            color: #ff0000;
+        }
+
+        button {
+            background-color: transparent;
+            color: #00ffff;
+            border: 1px solid #00ffff;
+            padding: 8px 12px;
+            margin: 5px;
+            cursor: pointer;
+            text-transform: uppercase;
+            font-weight: bold;
+            transition: background-color 0.3s, color 0.3s, box-shadow 0.3s;
+            box-shadow: 0 0 5px rgba(0, 255, 255, 0.5);
+            border-radius: 5px;
+            width: 90%; 
+        }
+
+        button:hover {
+            background-color: #00ffff;
+            color: #0d1117;
+            box-shadow: 0 0 15px #00ffff;
+        }
+        
+        button.start-btn { border-color: #39ff14; color: #39ff14; box-shadow: 0 0 5px #39ff14; }
+        button.start-btn:hover { background-color: #39ff14; color: #0d1117; box-shadow: 0 0 15px #39ff14; }
+
+        button.stop-btn { border-color: #ff00ff; color: #ff00ff; box-shadow: 0 0 5px #ff00ff; }
+        button.stop-btn:hover { background-color: #ff00ff; color: #0d1117; box-shadow: 0 0 15px #ff00ff; }
+        
+        .ticket {
+            margin-top: 20px;
+            padding: 20px;
+            border: 2px dashed #ff00ff;
+            background-color: rgba(26, 0, 26, 0.9); 
+            max-width: 90%;
+            width: 400px;
+            text-align: left;
+            white-space: pre-line;
+            box-shadow: 0 0 20px rgba(255, 0, 255, 0.7);
+            border-radius: 10px;
+            display: none; 
+        }
+    </style>
+</head>
+<body>
+
+    <h1>⚡ NEOPIXEL ⚡</h1>
+
+    <!-- Contenedor de equipos -->
+    <div class="container" id="equipos-container">
+        <!-- Los equipos se renderizarán aquí -->
+    </div>
+
+    <!-- Área de ticket de cobro -->
+    <pre class="ticket" id="ticket-area"></pre>
+
+    <script>
+        // JavaScript para la Lógica del Cibercafé
+        const PRECIO_MINUTO = 0.25; // $0.25 por minuto
+        const PRECIO_IMPRESION = 2.00; // $2.00 por impresión
+        const NUM_EQUIPOS = 10;
+        const equiposData = [];
+        const container = document.getElementById('equipos-container');
+        const ticketArea = document.getElementById('ticket-area');
+
+        // Función para inicializar los 10 equipos
+        function inicializarEquipos() {
+            for (let i = 1; i <= NUM_EQUIPOS; i++) {
+                equiposData.push({
+                    id: i,
+                    ocupado: false,
+                    horaInicio: null,
+                    impresiones: 0
+                });
+            }
+            renderEquipos();
+        }
+
+        // Función para renderizar la interfaz de los equipos
+        function renderEquipos() {
+            container.innerHTML = '';
+            equiposData.forEach(equipo => {
+                const isOccupied = equipo.ocupado;
+                const equipoDiv = document.createElement('div');
+                equipoDiv.className = `equipo ${isOccupied ? 'ocupado' : 'libre'}`;
+
+                let tiempoActual = '';
+                if (isOccupied) {
+                    const diff = new Date() - equipo.horaInicio;
+                    const minutos = Math.floor(diff / (1000 * 60));
+                    const segundos = Math.floor((diff / 1000) % 60);
+                    tiempoActual = `<p class="status activo">⏱ ${minutos}m ${segundos}s</p>`;
+                }
+
+                // Se usa '💻 PC XX'
+                equipoDiv.innerHTML = `
+                    <h3>💻 PC ${equipo.id.toString().padStart(2, '0')}</h3>
+                    <p class="status ${isOccupied ? 'activo' : 'libre'}">${isOccupied ? 'OCUPADO' : 'LIBRE'}</p>
+                    ${tiempoActual}
+                    <p>📄 Impresiones: ${equipo.impresiones}</p>
+                    <button class="start-btn" onclick="iniciarSesion(${equipo.id})" ${isOccupied ? 'disabled' : ''}>Iniciar</button>
+                    <button class="stop-btn" onclick="cobrar(${equipo.id})" ${!isOccupied ? 'disabled' : ''}>Cobrar</button>
+                    <button onclick="agregarImpresiones(${equipo.id})" ${!isOccupied ? 'disabled' : ''}>+ Impresión</button>
+                `;
+                container.appendChild(equipoDiv);
+            });
+        }
+
+        // Función de INICIO
+        function iniciarSesion(id) {
+            const equipo = equiposData[id - 1];
+            if (!equipo.ocupado) {
+                equipo.ocupado = true;
+                equipo.horaInicio = new Date();
+                equipo.impresiones = 0; // Reiniciar impresiones al inicio
+                ticketArea.style.display = 'none'; // Ocultar ticket anterior
+                renderEquipos();
+            }
+        }
+
+        // Función para AGREGAR IMPRESIONES
+        function agregarImpresiones(id) {
+            const equipo = equiposData[id - 1];
+            if (equipo.ocupado) {
+                const cantStr = prompt(`Equipo ${id}: ¿Cuántas impresiones se enviaron?`, '1');
+                const cantidad = parseInt(cantStr);
+                if (!isNaN(cantidad) && cantidad > 0) {
+                    equipo.impresiones += cantidad;
+                    renderEquipos();
+                } else if (cantStr !== null) {
+                    // Usar un modal o mensaje de error en lugar de alert()
+                    console.error('Por favor, ingresa un número válido.');
+                }
+            }
+        }
+
+        // Función de COBRO
+        function cobrar(id) {
+            const equipo = equiposData[id - 1];
+            if (!equipo.ocupado) return;
+
+            const horaFin = new Date();
+            const tiempoTotalMs = horaFin - equipo.horaInicio;
+            
+            // Cálculo de tiempo y costo
+            const minutosDecimal = tiempoTotalMs / (1000 * 60);
+            const minutosRedondeados = Math.ceil(minutosDecimal); // Redondeo al minuto superior
+
+            const costoTiempo = minutosRedondeados * PRECIO_MINUTO;
+            const costoImpresiones = equipo.impresiones * PRECIO_IMPRESION;
+            const totalPagar = costoTiempo + costoImpresiones;
+
+            // Generación del ticket
+            // Se usa '💻 PC' en el ticket
+            const ticket = `
+=================================
+  TICKET NEOPIXEL - 💻 PC ${equipo.id.toString().padStart(2, '0')}
+=================================
+⏱ TIEMPO: ${minutosRedondeados} min
+   (${minutosDecimal.toFixed(2)} minutos reales)
+💰 COSTO TIEMPO: $${costoTiempo.toFixed(2)}
+---------------------------------
+📄 IMPRESIONES: ${equipo.impresiones} unidades
+💰 COSTO IMP.: $${costoImpresiones.toFixed(2)}
+---------------------------------
+⚡ TOTAL A PAGAR: $${totalPagar.toFixed(2)}
+=================================
+`;
+            // Muestra el ticket y resetea el equipo
+            ticketArea.textContent = ticket;
+            ticketArea.style.display = 'block';
+
+            equipo.ocupado = false;
+            equipo.horaInicio = null;
+            equipo.impresiones = 0;
+            renderEquipos();
+        }
+
+        // Intervalo para actualizar el tiempo en pantalla cada segundo
+        setInterval(renderEquipos, 1000);
+
+        // Inicia la aplicación al cargar la página
+        inicializarEquipos();
+
+    </script>
+
+</body>
+</html>
